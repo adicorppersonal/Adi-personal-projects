@@ -75,28 +75,48 @@ Stored in `database/support.db`:
 ## Getting Started & Local Development
 
 ### Prerequisites
-- Python 3.10+
-- Node.js 20+
-- Docker & Docker Compose (optional for containerized setup)
+- **Python**: 3.10 or higher
+- **Node.js**: 20.x or higher
+- **npm** or **yarn**
 
-### Running with Docker Compose (Recommended)
+---
+
+### Option A: Running Manually Without Containers
+
+If you prefer not to use Docker, you can run the FastAPI LLM backend and the Next.js frontend in separate terminal windows.
+
+#### Step 1: Create the Database Directory
+Ensure the SQLite database directory exists at the root:
+```bash
+mkdir -p database
+```
+
+#### Step 2: Start the FastAPI LLM Backend Service
+Open a terminal window, navigate to the backend directory, install Python dependencies, and start Uvicorn:
+```bash
+cd backend
+python3 -m venv venv
+source venv/bin/activate  # On Windows use: venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+*The FastAPI service will be running at `http://localhost:8000`.*
+
+#### Step 3: Start the Next.js Frontend & App Backend
+Open a second terminal window, navigate to the frontend directory, install Node dependencies, and start the Next.js development server:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+*The Next.js application will be running at `http://localhost:3000`.*
+
+---
+
+### Option B: Running with Docker Compose (Containerized)
+
+If you have Docker and Docker Compose installed, you can spin up all services with a single command:
 ```bash
 docker-compose up --build
 ```
-
-### Manual Setup
-
-1. **Start FastAPI LLM Service**:
-   ```bash
-   cd backend
-   pip install -r requirements.txt
-   uvicorn main:app --host 0.0.0.0 --port 8000
-   ```
-
-2. **Start Next.js Frontend**:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-   Open [http://localhost:3000](http://localhost:3000) in your browser.
+This starts the FastAPI backend, Redis session store, and Next.js frontend automatically.
