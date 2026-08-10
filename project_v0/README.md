@@ -1,6 +1,6 @@
 # Enterprise Customer Support Portal
 
-An enterprise-grade, intelligent customer support and ticketing system built with a Next.js frontend/backend architecture, SQLite persistence, and a dedicated FastAPI LLM microservice.
+An enterprise-grade, intelligent customer support and ticketing system built with a Next.js frontend/backend architecture, SQLite persistence, and a dedicated FastAPI Gemini LLM microservice.
 
 ---
 
@@ -10,14 +10,14 @@ An enterprise-grade, intelligent customer support and ticketing system built wit
 [ Customer / Client ]
         │
         ▼
-[ Gatekeeper Middleware ] ──► (Guards against prompt injection & redacts PII: phones, passwords, emails)
+[ Gatekeeper Middleware ] ──► (Guards against prompt injection, SQLi, XSS & redacts PII)
         │
         ▼
 [ Next.js API Routes (/api/) ]
         │
         ├─► SQLite Database (ticket_database, past_conversations) [Sanitized Data Only]
         │
-        ├─► Hybrid Match Check (Direct + Contextual via FastAPI)
+        ├─► Hybrid Match Check (Direct + Gemini Semantic Contextual Match via FastAPI)
         │     ├── Match Found ──► Return Past Resolution
         │     └── No Match ───► Agentic Triage Flow
         │
@@ -25,7 +25,7 @@ An enterprise-grade, intelligent customer support and ticketing system built wit
               │
               ├── Threshold / Sentiment Triggered OR User Request ──► [Live Human Representative Handoff] (PII Permitted)
               │
-              └── Within Threshold ───────────────────────────────► [FastAPI LLM Agentic Triage & Sentiment Analysis]
+              └── Within Threshold ───────────────────────────────► [FastAPI Gemini LLM Agentic Triage & Sentiment Analysis]
 ```
 
 ---
@@ -33,7 +33,7 @@ An enterprise-grade, intelligent customer support and ticketing system built wit
 ## Gatekeeper Middleware & PII Privacy Protection
 
 To ensure strict data privacy and security:
-1. **Prompt Injection Defense**: Incoming user prompts are scanned and sanitized against prompt injection and jailbreak attempts before reaching the database or LLM services.
+1. **Prompt Injection, SQLi & XSS Defense**: Incoming user prompts are scanned and sanitized against prompt injection, jailbreaks, SQL injection patterns, and script injections before reaching the database or Gemini LLM service.
 2. **PII Redaction**: Personal information such as mobile numbers, passwords, API keys, and email addresses are automatically redacted (`[REDACTED_PHONE]`, `[REDACTED_CREDENTIAL]`, etc.) during agentic AI processing and SQLite storage.
 3. **Human Representative Exception**: PII redaction and restrictions are lifted **only** when a ticket is escalated and the customer is connected directly with a live human customer representative.
 
@@ -47,10 +47,10 @@ To ensure strict data privacy and security:
    - **High / Urgent Priority**: Closed ASAP; escalates to a human representative after **3 agentic answer attempts** OR when the user clicks connect, **whichever occurs first**.
 
 2. **Hybrid Historical Matching**:
-   - When a new ticket is ingested, the system queries past conversations using both **direct matching** (exact/keyword query) and **contextual/semantic matching** (evaluated via the FastAPI LLM service). If a match is found, past resolution details are returned immediately.
+   - When a new ticket is ingested, the system queries past conversations using both **direct matching** (exact/keyword query) and **contextual/semantic matching** (evaluated via Gemini AI). If a match is found, past resolution details are returned immediately.
 
 3. **Agentic Triage & Sentiment Analysis**:
-   - Automated LLM initial responses combined with real-time sentiment detection (`calm` vs `concerning`/`angry`).
+   - Automated Gemini LLM initial responses combined with real-time sentiment detection (`calm` vs `concerning`/`angry`).
 
 ---
 
@@ -67,7 +67,7 @@ Stored in `database/support.db`:
 
 - **Frontend**: Next.js (React), Tailwind CSS, TypeScript
 - **Backend (App)**: Next.js API Routes, SQLite (`sqlite3`)
-- **Backend (LLM Service)**: Python, FastAPI, Uvicorn
+- **Backend (LLM Service)**: Python, FastAPI, Google Generative AI (Gemini)
 - **Containerization**: Docker & Docker Compose
 
 ---
@@ -77,21 +77,26 @@ Stored in `database/support.db`:
 ### Prerequisites
 - **Python**: 3.10 or higher
 - **Node.js**: 20.x or higher
-- **npm** or **yarn**
+- **Gemini API Key**: A valid Google Generative AI API Key
 
 ---
 
-### Option A: Running Manually Without Containers
+### Configuration (`.env`)
+Create a `.env` file at the root and in the `backend/` directory with your Gemini API key:
+```env
+GEMINI_API_KEY=your_actual_gemini_api_key_here
+```
 
-If you prefer not to use Docker, you can run the FastAPI LLM backend and the Next.js frontend in separate terminal windows.
+---
+
+### Running Manually Without Containers
 
 #### Step 1: Create the Database Directory
-Ensure the SQLite database directory exists at the root:
 ```bash
 mkdir -p database
 ```
 
-#### Step 2: Start the FastAPI LLM Backend Service
+#### Step 2: Start the FastAPI Gemini LLM Backend Service
 Open a terminal window, navigate to the backend directory, install Python dependencies, and start Uvicorn:
 ```bash
 cd backend
@@ -110,13 +115,3 @@ npm install
 npm run dev
 ```
 *The Next.js application will be running at `http://localhost:3000`.*
-
----
-
-### Option B: Running with Docker Compose (Containerized)
-
-If you have Docker and Docker Compose installed, you can spin up all services with a single command:
-```bash
-docker-compose up --build
-```
-This starts the FastAPI backend, Redis session store, and Next.js frontend automatically.
