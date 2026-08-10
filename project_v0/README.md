@@ -1,4 +1,4 @@
-# Enterprise Customer Support Portal
+# customer.ai
 
 An enterprise-grade, intelligent customer support and ticketing system built with a Next.js frontend/backend architecture, SQLite persistence, and a dedicated FastAPI Gemini LLM microservice.
 

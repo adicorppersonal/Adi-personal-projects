@@ -138,9 +138,12 @@ export default function SupportPortal() {
           className="relative z-10 text-center px-4 space-y-4 max-w-3xl"
           style={{ transform: `translateY(${scrollY * 0.15}px)` }}
         >
-          <span className="text-xs uppercase tracking-widest px-3 py-1 bg-blue-900/60 text-blue-300 rounded-full border border-blue-700/50 shadow-inner">
-            Enterprise Grade Support
-          </span>
+          <div className="flex items-center justify-center space-x-2 mb-2">
+            <span className="text-xl font-bold tracking-wider text-blue-400 font-mono">customer.ai</span>
+            <span className="text-xs uppercase tracking-widest px-3 py-1 bg-blue-900/60 text-blue-300 rounded-full border border-blue-700/50 shadow-inner">
+              Enterprise Grade Support
+            </span>
+          </div>
           <h1 className="text-4xl md:text-6xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-cyan-400 drop-shadow-lg">
             AI Assisted Customer Assistant
           </h1>
