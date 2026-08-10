@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { gatekeeperSanitize } from '@/lib/gatekeeper';
 
 export async function POST(
   request: Request,
@@ -7,7 +8,10 @@ export async function POST(
 ) {
   try {
     const { id: ticketId } = await params;
-    const { message, forceEscalate } = await request.json();
+    const body = await request.json();
+    const rawMessage = body.message;
+    const forceEscalate = body.forceEscalate;
+    const isHumanChat = body.isHumanChat || false; // True when talking to human rep
 
     const db = await getDb();
 
@@ -31,18 +35,34 @@ export async function POST(
       replies = [];
     }
 
+    // Gatekeeper enforcement: Redact PII and block injection UNLESS talking to a live human representative
+    let processedMessage = rawMessage;
+    let gatekeeperLog = { hasInjection: false, redactedPII: false };
+
+    if (!isHumanChat) {
+      const gk = gatekeeperSanitize(rawMessage);
+      processedMessage = gk.safeText;
+      gatekeeperLog = gk;
+    }
+
     let replyCount = ticket.count_of_replies + 1;
-    replies.push({ sender: 'user', content: message, timestamp: new Date().toISOString() });
+    // Store original or sanitized message in chat view
+    replies.push({ sender: 'user', content: processedMessage, timestamp: new Date().toISOString() });
 
     let shouldEscalate = forceEscalate || false;
     let escalationReason = forceEscalate ? 'Manually requested connection to representative.' : null;
     let agenticReply = '';
     let sentiment = 'calm';
 
-    if (shouldEscalate) {
-      agenticReply = 'Connecting you with a human customer representative now... Please hold.';
+    if (shouldEscalate || isHumanChat) {
+      if (isHumanChat) {
+        agenticReply = 'Live Representative: Thank you for providing your details. I am reviewing your account and will assist you directly.';
+        shouldEscalate = true;
+      } else {
+        agenticReply = 'Connecting you with a human customer representative now... Please hold.';
+      }
     } else {
-      // Call FastAPI LLM service for triage & sentiment analysis
+      // Call FastAPI LLM service for triage & sentiment analysis with sanitized text
       try {
         const fastapiRes = await fetch('http://localhost:8000/llm/triage', {
           method: 'POST',
@@ -51,7 +71,7 @@ export async function POST(
             issue: ticket.issue_reported,
             conversation_summary: ticket.summary_of_conversation,
             priority: ticket.priority,
-            user_message: message,
+            user_message: processedMessage,
             reply_count: replyCount
           })
         });
@@ -73,11 +93,11 @@ export async function POST(
 
     replies.push({ sender: 'agent', content: agenticReply, timestamp: new Date().toISOString() });
 
-    const newSummary = ticket.summary_of_conversation + `\nUser: ${message}\nAgent: ${agenticReply}`;
+    const newSummary = ticket.summary_of_conversation + `\nUser: ${processedMessage}\nAgent: ${agenticReply}`;
     const resolvedYesNo = shouldEscalate ? 1 : ticket.resolved_yes_no;
     const resolvedDate = shouldEscalate ? new Date().toISOString() : ticket.resolved_date;
 
-    // Update DB
+    // Update DB with sanitized content
     await new Promise((resolve, reject) => {
       db.run(
         `UPDATE ticket_database 
@@ -92,8 +112,7 @@ export async function POST(
       );
     });
 
-    // If resolved or escalated, persist into past_conversations and past_tickets
-    if (resolvedYesNo === 1) {
+    if (resolvedYesNo === 1 && !isHumanChat) {
       const db2 = await getDb();
       db2.serialize(() => {
         db2.run(
@@ -116,7 +135,8 @@ export async function POST(
       sentiment,
       shouldEscalate,
       escalationReason,
-      resolved: resolvedYesNo === 1
+      resolved: resolvedYesNo === 1,
+      gatekeeperLog
     });
 
   } catch (error: any) {

@@ -1,15 +1,23 @@
 import { NextResponse } from 'next/server';
 import { getDb, initDb } from '@/lib/db';
+import { gatekeeperSanitize } from '@/lib/gatekeeper';
 import crypto from 'crypto';
 
 export async function POST(request: Request) {
   try {
     await initDb();
-    const { userId, issueReported, priority } = await request.json();
+    const body = await request.json();
+    const userId = body.userId;
+    const rawIssue = body.issueReported;
+    const priority = body.priority;
 
-    if (!userId || !issueReported || !priority) {
+    if (!userId || !rawIssue || !priority) {
       return NextResponse.json({ error: 'Missing required fields (userId, issueReported, priority)' }, { status: 400 });
     }
+
+    // Gatekeeper sanitization & PII redaction for agentic storage / LLM calls
+    const gatekeeperResult = gatekeeperSanitize(rawIssue);
+    const issueReported = gatekeeperResult.safeText;
 
     const db = await getDb();
 
@@ -40,7 +48,6 @@ export async function POST(request: Request) {
     }
 
     const ticketId = 'TICK-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-    const creationDate = new Date().toISOString();
 
     if (matchResult && matchResult.matched) {
       db.close();
@@ -52,7 +59,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Create new ticket in ticket_database
+    // 3. Create new ticket in ticket_database (with sanitized PII)
     await new Promise((resolve, reject) => {
       db.run(
         `INSERT INTO ticket_database (user_id, issue_reported, ticket_id, summary_of_conversation, resolved_yes_no, resolved_date, priority, agentic_replies, count_of_replies)

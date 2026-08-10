@@ -83,7 +83,7 @@ export default function SupportPortal() {
       const res = await fetch(`/api/tickets/${ticketId}/message`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMsg })
+        body: JSON.stringify({ message: userMsg, isHumanChat: isEscalated })
       });
       const data = await res.json();
 

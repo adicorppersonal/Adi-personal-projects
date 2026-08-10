@@ -4,11 +4,38 @@ An enterprise-grade, intelligent customer support and ticketing system built wit
 
 ---
 
-## Architecture & System Overview
+## System Architecture & Flow Diagram
 
-The system features a clean separation of concerns:
-- **Next.js App & API Routes (`frontend/`)**: Handles client-side rendering, session management, SQLite database operations (`past_conversations`, `past_tickets`, `ticket_database`), ticket ingestion, reply counting, and SLA escalation workflows.
-- **FastAPI LLM Service (`backend/`)**: Dedicated microservice handling AI/LLM tasks including hybrid historical matching, agentic answer generation, response consolidation, and real-time customer sentiment analysis.
+```text
+[ Customer / Client ]
+        │
+        ▼
+[ Gatekeeper Middleware ] ──► (Guards against prompt injection & redacts PII: phones, passwords, emails)
+        │
+        ▼
+[ Next.js API Routes (/api/) ]
+        │
+        ├─► SQLite Database (ticket_database, past_conversations) [Sanitized Data Only]
+        │
+        ├─► Hybrid Match Check (Direct + Contextual via FastAPI)
+        │     ├── Match Found ──► Return Past Resolution
+        │     └── No Match ───► Agentic Triage Flow
+        │
+        └─► Priority SLA & Reply Counter Check (Low, Medium: 5 max, High: 3 max)
+              │
+              ├── Threshold / Sentiment Triggered OR User Request ──► [Live Human Representative Handoff] (PII Permitted)
+              │
+              └── Within Threshold ───────────────────────────────► [FastAPI LLM Agentic Triage & Sentiment Analysis]
+```
+
+---
+
+## Gatekeeper Middleware & PII Privacy Protection
+
+To ensure strict data privacy and security:
+1. **Prompt Injection Defense**: Incoming user prompts are scanned and sanitized against prompt injection and jailbreak attempts before reaching the database or LLM services.
+2. **PII Redaction**: Personal information such as mobile numbers, passwords, API keys, and email addresses are automatically redacted (`[REDACTED_PHONE]`, `[REDACTED_CREDENTIAL]`, etc.) during agentic AI processing and SQLite storage.
+3. **Human Representative Exception**: PII redaction and restrictions are lifted **only** when a ticket is escalated and the customer is connected directly with a live human customer representative.
 
 ---
 
@@ -24,9 +51,6 @@ The system features a clean separation of concerns:
 
 3. **Agentic Triage & Sentiment Analysis**:
    - Automated LLM initial responses combined with real-time sentiment detection (`calm` vs `concerning`/`angry`).
-
-4. **Human Representative Handoff**:
-   - Seamless escalation path upon SLA threshold breach, concerning sentiment trigger, or explicit user request.
 
 ---
 
