@@ -59,12 +59,51 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Create new ticket in ticket_database (with sanitized PII)
+    // 3. No past match found: Perform initial agentic LLM triage for the reported issue
+    let agenticReply = `Hello! I'm your AI support assistant. I've logged your ${priority} priority ticket (${ticketId}) regarding "${issueReported}". How can I assist you further?`;
+    let sentiment = 'calm';
+    let shouldEscalate = false;
+    let escalationReason: string | null = null;
+    let countOfReplies = 1;
+
+    try {
+      const triageRes = await fetch('http://localhost:8000/llm/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          issue: issueReported,
+          conversation_summary: 'Ticket opened: ' + issueReported,
+          priority: priority,
+          user_message: issueReported,
+          reply_count: 1
+        }),
+        signal: AbortSignal.timeout(5000)
+      });
+      if (triageRes.ok) {
+        const triageData = await triageRes.json();
+        agenticReply = triageData.agentic_reply || agenticReply;
+        sentiment = triageData.sentiment || 'calm';
+        shouldEscalate = triageData.should_escalate || false;
+        escalationReason = triageData.escalation_reason || null;
+      }
+    } catch (e) {
+      console.error('FastAPI initial triage error:', e);
+    }
+
+    const initialReplies = [
+      { sender: 'user', content: issueReported, timestamp: new Date().toISOString() },
+      { sender: 'agent', content: agenticReply, timestamp: new Date().toISOString() }
+    ];
+    const initialSummary = `User: ${issueReported}\nAgent: ${agenticReply}`;
+    const resolvedYesNo = shouldEscalate ? 1 : 0;
+    const resolvedDate = shouldEscalate ? new Date().toISOString() : null;
+
+    // 4. Create new ticket in ticket_database
     await new Promise((resolve, reject) => {
       db.run(
         `INSERT INTO ticket_database (user_id, issue_reported, ticket_id, summary_of_conversation, resolved_yes_no, resolved_date, priority, agentic_replies, count_of_replies)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [userId, issueReported, ticketId, 'Ticket opened: ' + issueReported, 0, null, priority, JSON.stringify([]), 0],
+        [userId, issueReported, ticketId, initialSummary, resolvedYesNo, resolvedDate, priority, JSON.stringify(initialReplies), countOfReplies],
         (err) => {
           db.close();
           if (err) reject(err);
@@ -76,7 +115,12 @@ export async function POST(request: Request) {
     return NextResponse.json({
       matched: false,
       ticketId,
-      message: 'New ticket created successfully. Starting agentic triage.'
+      replies: initialReplies,
+      replyCount: countOfReplies,
+      sentiment,
+      shouldEscalate,
+      escalationReason,
+      message: 'New ticket created successfully with initial agentic triage.'
     });
 
   } catch (error: any) {

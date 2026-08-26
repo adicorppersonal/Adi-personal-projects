@@ -13,19 +13,28 @@ An enterprise-grade, intelligent customer support and ticketing system built wit
 [ Gatekeeper Middleware ] ──► (Guards against prompt injection, SQLi, XSS & redacts PII)
         │
         ▼
-[ Next.js API Routes (/api/) ]
+[ Next.js API Routes (/api/tickets) ]
         │
         ├─► SQLite Database (ticket_database, past_conversations) [Sanitized Data Only]
         │
-        ├─► Hybrid Match Check (Direct + Gemini Semantic Contextual Match via FastAPI)
-        │     ├── Match Found ──► Return Past Resolution
-        │     └── No Match ───► Agentic Triage Flow
+        ├─► 1. Hybrid Match Check (Direct + Gemini Semantic Contextual Match via FastAPI)
+        │     ├── Match Found ──► Return Past Resolution Immediately
+        │     └── No Match ───► 2. Immediate Agentic LLM Triage & Online Resource Synthesis
+        │                           │
+        │                           ▼
+        │                 [ FastAPI Gemini LLM Microservice ]
+        │                 - Synthesizes technical documentation & online resources
+        │                 - Performs sentiment analysis ("calm" vs "concerning")
+        │                 - Returns step-by-step troubleshooting guidance
         │
-        └─► Priority SLA & Reply Counter Check (Low, Medium: 5 max, High: 3 max)
+        └─► 3. Interactive Support Loop & Priority SLA Counter Check
               │
-              ├── Threshold / Sentiment Triggered OR User Request ──► [Live Human Representative Handoff] (PII Permitted)
+              ├── User clicks "Mark Issue as Resolved" ──► [ Summarize via Gemini & Archive to past_conversations ]
               │
-              └── Within Threshold ───────────────────────────────► [FastAPI Gemini LLM Agentic Triage & Sentiment Analysis]
+              ├── User types follow-up message ──────────► [ Retrigger Triage Flow with Updated Context ]
+              │
+              └── Threshold / Sentiment Triggered ──────► [ Live Human Representative Handoff ]
+                    (High: 3 max, Medium: 5 max; counter freezes once attempts exhausted)
 ```
 
 ---
@@ -45,12 +54,19 @@ To ensure strict data privacy and security:
    - **Low Priority**: Triaged at a slower pace; escalated to a human representative **only** if customer sentiment is angry or concerning (calm tone remains with agent).
    - **Medium Priority**: 48–72 hour SLA; escalates to a human representative after **5 agentic answer attempts** OR when the user clicks connect, **whichever occurs first**.
    - **High / Urgent Priority**: Closed ASAP; escalates to a human representative after **3 agentic answer attempts** OR when the user clicks connect, **whichever occurs first**.
+   - **Agentic Reply Count Freeze**: Once agentic answer attempts are exhausted (or handoff/resolution is reached), the agentic reply counter freezes and is not incremented for subsequent messages.
 
 2. **Hybrid Historical Matching**:
    - When a new ticket is ingested, the system queries past conversations using both **direct matching** (exact/keyword query) and **contextual/semantic matching** (evaluated via Gemini AI). If a match is found, past resolution details are returned immediately.
 
-3. **Agentic Triage & Sentiment Analysis**:
-   - Automated Gemini LLM initial responses combined with real-time sentiment detection (`calm` vs `concerning`/`angry`).
+3. **Immediate Agentic Triage & Online Resource Synthesis**:
+   - If no historical match is found, the system immediately performs AI agentic triage on ticket creation.
+   - Gemini synthesizes relevant technical documentation, standard online troubleshooting resources, and best practices to present step-by-step guidance to the user.
+
+4. **Interactive Resolution Loop & Retriggering**:
+   - Users are provided interactive controls: **`✅ Mark Issue as Resolved`** or **`Connect to Representative`**.
+   - If the user finds a resolution, the conversation transcript is summarized via `/llm/summarize` and archived to `past_conversations` to seed knowledge for future users.
+   - If the user's issue is not resolved, sending a reply **re-triggers the triage flow** with updated conversation history, enabling Gemini to provide alternative troubleshooting steps.
 
 ---
 

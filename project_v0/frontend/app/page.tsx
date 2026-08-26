@@ -20,6 +20,8 @@ export default function SupportPortal() {
   const [sentiment, setSentiment] = useState('calm');
   const [isEscalated, setIsEscalated] = useState(false);
   const [escalationReason, setEscalationReason] = useState<string | null>(null);
+  const [isResolved, setIsResolved] = useState(false);
+  const [resolutionSummary, setResolutionSummary] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [inputMessage, setInputMessage] = useState('');
 
@@ -39,6 +41,8 @@ export default function SupportPortal() {
     if (!userId || !issueReported) return;
 
     setLoading(true);
+    setIsResolved(false);
+    setResolutionSummary(null);
     try {
       const res = await fetch('/api/tickets', {
         method: 'POST',
@@ -53,12 +57,14 @@ export default function SupportPortal() {
       } else {
         setTicketId(data.ticketId);
         setMatchedResolution(null);
-        setMessages([
+        setMessages(data.replies || [
+          { sender: 'user', content: issueReported, timestamp: new Date().toISOString() },
           { sender: 'agent', content: `Hello! I'm your AI support assistant. I've logged your ${priority} priority ticket (${data.ticketId}). How can I help you further with this issue?`, timestamp: new Date().toISOString() }
         ]);
-        setReplyCount(0);
-        setIsEscalated(false);
-        setEscalationReason(null);
+        setReplyCount(data.replyCount || 1);
+        setSentiment(data.sentiment || 'calm');
+        setIsEscalated(data.shouldEscalate || false);
+        setEscalationReason(data.escalationReason || null);
       }
     } catch (err) {
       console.error(err);
@@ -94,6 +100,21 @@ export default function SupportPortal() {
         setIsEscalated(true);
         setEscalationReason(data.escalationReason);
       }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResolveTicket = async () => {
+    if (!ticketId) return;
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/tickets/${ticketId}/resolve`, { method: 'POST' });
+      const data = await res.json();
+      setIsResolved(true);
+      setResolutionSummary(data.summary || 'Ticket marked as resolved.');
     } catch (err) {
       console.error(err);
     } finally {
@@ -226,13 +247,23 @@ export default function SupportPortal() {
             </div>
           )}
 
-          {ticketId && !isEscalated && (
-            <button
-              onClick={handleConnectRepresentative}
-              className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-lg transition duration-200 shadow-md text-sm"
-            >
-              Connect to Representative
-            </button>
+          {ticketId && !isEscalated && !isResolved && (
+            <div className="space-y-2">
+              <button
+                onClick={handleResolveTicket}
+                disabled={loading}
+                className="w-full bg-green-600 hover:bg-green-500 text-white font-medium py-2.5 rounded-lg transition duration-200 shadow-md text-sm disabled:opacity-50"
+              >
+                ✅ Mark Issue as Resolved
+              </button>
+              <button
+                onClick={handleConnectRepresentative}
+                disabled={loading}
+                className="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-medium py-2 rounded-lg transition duration-200 shadow-md text-xs disabled:opacity-50"
+              >
+                Connect to Representative
+              </button>
+            </div>
           )}
         </div>
 
@@ -240,14 +271,34 @@ export default function SupportPortal() {
         <div className="md:col-span-2 bg-gray-800/90 backdrop-blur-md p-6 rounded-2xl border border-gray-700 shadow-2xl flex flex-col h-[600px]">
           <h2 className="text-xl font-bold text-gray-200 mb-4 pb-2 border-b border-gray-700 flex justify-between items-center">
             <span>Support Session</span>
-            {isEscalated && (
+            {isEscalated ? (
               <span className="text-xs bg-emerald-900/80 text-emerald-300 px-3 py-1 rounded-full border border-emerald-700">
                 Connected to Live Representative
               </span>
-            )}
+            ) : isResolved ? (
+              <span className="text-xs bg-green-900/80 text-green-300 px-3 py-1 rounded-full border border-green-700">
+                Issue Resolved & Archived
+              </span>
+            ) : null}
           </h2>
 
-          {matchedResolution ? (
+          {isResolved ? (
+            <div className="my-auto bg-green-900/30 border border-green-700 p-6 rounded-xl space-y-4">
+              <div className="flex items-center space-x-2 text-green-400 font-bold text-lg">
+                <span>🎉 Issue Successfully Resolved!</span>
+              </div>
+              <p className="text-sm text-gray-300">Your resolution summary has been archived to assist future tickets:</p>
+              <div className="bg-gray-900 p-4 rounded-lg text-xs font-mono text-green-300 whitespace-pre-wrap">
+                {resolutionSummary}
+              </div>
+              <button
+                onClick={() => { setTicketId(null); setIsResolved(false); setMessages([]); }}
+                className="bg-green-600 hover:bg-green-500 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+              >
+                Submit Another Ticket
+              </button>
+            </div>
+          ) : matchedResolution ? (
             <div className="my-auto bg-green-900/30 border border-green-700 p-6 rounded-xl space-y-4">
               <div className="flex items-center space-x-2 text-green-400 font-bold text-lg">
                 <span>✨ Historical Match Found!</span>

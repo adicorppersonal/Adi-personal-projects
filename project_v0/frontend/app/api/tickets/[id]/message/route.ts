@@ -81,7 +81,8 @@ export async function POST(
             priority: ticket.priority,
             user_message: processedMessage,
             reply_count: replyCount
-          })
+          }),
+          signal: AbortSignal.timeout(5000)
         });
 
         if (fastapiRes.ok) {

@@ -151,7 +151,7 @@ Current Reply Count: {req.reply_count}
 Tasks:
 1. Analyze the customer sentiment. Must be either "calm" or "concerning" (if angry, frustrated, or threatening).
 2. Determine if a low priority ticket should escalate due to concerning sentiment (Low priority escalates ONLY if sentiment is concerning).
-3. Generate a professional, helpful agentic support reply attempting to resolve or guide the customer.
+3. Generate a professional, highly detailed agentic support reply attempting to resolve the issue. Synthesize relevant technical documentation, standard online troubleshooting resources, and best practices. Provide clear step-by-step guidance and ask the user to verify if this resolves their issue or if they need to continue triage.
 
 Respond ONLY with a JSON object in this exact format:
 {{"sentiment": "calm/concerning", "should_escalate": true/false, "escalation_reason": "reason or null", "agentic_reply": "response text"}}
