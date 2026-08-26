@@ -49,6 +49,7 @@ database/*.db
 # Environment & Secrets
 .env
 backend/.env
+~/Adi-personal-projects/project_v0/.env
 *.env
 .env.local
 .env.development.local

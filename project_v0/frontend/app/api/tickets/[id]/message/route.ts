@@ -45,12 +45,20 @@ export async function POST(
       gatekeeperLog = gk;
     }
 
-    let replyCount = ticket.count_of_replies + 1;
+    // Determine if agentic answer attempts are exhausted
+    const isMaxRepliesReached = 
+      (ticket.priority === 'high' && ticket.count_of_replies >= 3) ||
+      (ticket.priority === 'medium' && ticket.count_of_replies >= 5);
+    const areAttemptsExhausted = isHumanChat || ticket.resolved_yes_no === 1 || forceEscalate || isMaxRepliesReached;
+
+    // Do not increment agentic reply count if attempts are exhausted
+    let replyCount = areAttemptsExhausted ? ticket.count_of_replies : ticket.count_of_replies + 1;
+
     // Store original or sanitized message in chat view
     replies.push({ sender: 'user', content: processedMessage, timestamp: new Date().toISOString() });
 
-    let shouldEscalate = forceEscalate || false;
-    let escalationReason = forceEscalate ? 'Manually requested connection to representative.' : null;
+    let shouldEscalate = forceEscalate || isMaxRepliesReached || false;
+    let escalationReason = forceEscalate ? 'Manually requested connection to representative.' : (isMaxRepliesReached ? `${ticket.priority.toUpperCase()} priority SLA threshold reached. Connecting to representative.` : null);
     let agenticReply = '';
     let sentiment = 'calm';
 
